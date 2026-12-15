@@ -136,3 +136,18 @@ crashlytics-build.properties
 
 # Auto-generated cache in Assets folder
 /[Aa]ssets/[Ss]ceneDependencyCache*
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# LaTeX
+*.aux
+*.log
+*.toc
+*.out
+
+# Wyniki treningów (zapisz w repo tylko wybrane modele)
+results/*
+!results/.gitkeep
