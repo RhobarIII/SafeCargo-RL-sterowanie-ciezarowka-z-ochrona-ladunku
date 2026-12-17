@@ -117,6 +117,32 @@ namespace Ezereal
             }
         }
 
+
+    [Header("SafeCargo RL")]
+        public bool externalControl = false;          // true = steruje Agent, klawiatura ignorowana
+        public float CurrentSpeedKmh => currentSpeed;  // odczyt prędkości (pole prywatne)
+
+        public void SetInputs(float acceleration, float brake, float steer)
+        {
+            currentAccelerationValue = Mathf.Clamp01(acceleration);
+            currentBrakeValue = Mathf.Clamp01(brake);
+            targetSteerAngle = Mathf.Clamp(steer, -1f, 1f) * maxSteerAngle;
+        }
+
+        public void ResetState()
+        {
+            currentAccelerationValue = 0f; currentBrakeValue = 0f; currentHandbrakeValue = 0f;
+            targetSteerAngle = 0f; currentSteerAngle = 0f;
+        foreach (WheelCollider w in new[] { frontLeftWheelCollider, frontRightWheelCollider,
+                                        rearLeftWheelCollider, rearRightWheelCollider })
+        { 
+            w.motorTorque = 0f; w.brakeTorque = 0f; w.steerAngle = 0f; 
+        }
+            if (vehicleRB != null)
+            { 
+                vehicleRB.linearVelocity = Vector3.zero; vehicleRB.angularVelocity = Vector3.zero; }
+        }
+
         void OnStartCar()
         {
             isStarted = !isStarted;
