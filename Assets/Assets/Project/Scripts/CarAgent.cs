@@ -14,9 +14,13 @@ public class CarAgent : Agent
     [SerializeField] private Transform trainingArea;
     [SerializeField] private Rigidbody cargoRb;
     [SerializeField] private Transform cargoStartPoint;
+    [SerializeField] private Transform bedFrame;
 
     [Header("Ładunek")]
     [SerializeField] private float cargoSettleTime = 0.5f;
+    [SerializeField] private Vector3 cargoPositionObservationScale = Vector3.one;
+    [SerializeField] private float cargoVelocityObservationScale = 10f;
+    [SerializeField] private float cargoAngularSpeedObservationScale = 5f;
 
     [Header("Środowisko")]
     [SerializeField] private float areaSize = 70f;          // do normalizacji obserwacji
@@ -35,6 +39,7 @@ public class CarAgent : Agent
     private Quaternion startLocalRot;
     private float previousDistance;
     private float cargoSettlingUntil;
+    private bool cargoObservationsEnabled;
 
     public override void Initialize()
     {
@@ -42,9 +47,30 @@ public class CarAgent : Agent
         body = rb.transform;
         car.externalControl = true; // klawiatura wyłączona, steruje agent
 
-        if ((cargoRb == null) != (cargoStartPoint == null))
+        bool anyCargoReferenceAssigned =
+            cargoRb != null || cargoStartPoint != null || bedFrame != null;
+        cargoObservationsEnabled =
+            cargoRb != null && cargoStartPoint != null && bedFrame != null;
+
+        if (anyCargoReferenceAssigned && !cargoObservationsEnabled)
         {
-            Debug.LogError("Przypisz jednocześnie Rigidbody ładunku i CargoStartPoint.", this);
+            Debug.LogError(
+                "Przypisz Rigidbody ładunku, CargoStartPoint i BedFrame albo pozostaw wszystkie puste.",
+                this);
+            enabled = false;
+            return;
+        }
+
+        if (cargoObservationsEnabled &&
+            (cargoPositionObservationScale.x <= 0f ||
+             cargoPositionObservationScale.y <= 0f ||
+             cargoPositionObservationScale.z <= 0f ||
+             cargoVelocityObservationScale <= 0f ||
+             cargoAngularSpeedObservationScale <= 0f))
+        {
+            Debug.LogError("Skale obserwacji ładunku muszą być większe od zera.", this);
+            enabled = false;
+            return;
         }
 
         // Zapamiętujemy pozycję startową auta względem TrainingArea
@@ -100,7 +126,44 @@ public class CarAgent : Agent
         sensor.AddObservation(localVel.x / 30f);                            // 3: poślizg boczny
         sensor.AddObservation(localVel.z / 30f);                            // 4: prędkość do przodu
         sensor.AddObservation(rb.angularVelocity.y / 3f);                   // 5: szybkość obrotu
-        // Razem 5 liczb -> Space Size = 5
+
+        if (cargoObservationsEnabled)
+        {
+            Vector3 cargoLocalPosition =
+                bedFrame.InverseTransformPoint(cargoRb.worldCenterOfMass);
+            Vector3 relativeWorldVelocity =
+                cargoRb.GetPointVelocity(cargoRb.worldCenterOfMass)
+                - rb.GetPointVelocity(cargoRb.worldCenterOfMass);
+            Vector3 cargoLocalVelocity =
+                bedFrame.InverseTransformDirection(relativeWorldVelocity);
+            Vector3 cargoUpInBed =
+                bedFrame.InverseTransformDirection(cargoRb.transform.up);
+            Vector3 relativeAngularVelocity =
+                bedFrame.InverseTransformDirection(cargoRb.angularVelocity - rb.angularVelocity);
+
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalPosition.x / cargoPositionObservationScale.x, -1f, 1f));
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalPosition.y / cargoPositionObservationScale.y, -1f, 1f));
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalPosition.z / cargoPositionObservationScale.z, -1f, 1f));
+
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalVelocity.x / cargoVelocityObservationScale, -1f, 1f));
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalVelocity.y / cargoVelocityObservationScale, -1f, 1f));
+            sensor.AddObservation(Mathf.Clamp(
+                cargoLocalVelocity.z / cargoVelocityObservationScale, -1f, 1f));
+
+            sensor.AddObservation(cargoUpInBed.x);
+            sensor.AddObservation(cargoUpInBed.y);
+            sensor.AddObservation(cargoUpInBed.z);
+
+            sensor.AddObservation(Mathf.Clamp(
+                relativeAngularVelocity.x / cargoAngularSpeedObservationScale, -1f, 1f));
+            sensor.AddObservation(Mathf.Clamp(
+                relativeAngularVelocity.z / cargoAngularSpeedObservationScale, -1f, 1f));
+        }
     }
 
     public override void OnActionReceived(ActionBuffers actions)
