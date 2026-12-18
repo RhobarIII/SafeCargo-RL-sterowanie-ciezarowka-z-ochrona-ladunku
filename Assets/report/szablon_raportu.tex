@@ -2,7 +2,7 @@
 \input{article_style.tex}
 
 \title{Raport projektowy\\Uczenie się ze wzmocnieniem}
-\author{Imię i nazwisko studenta}
+\author{Bartłomiej Zygmunt}
 \date{2026/2027}
 
 \begin{document}
@@ -17,11 +17,11 @@
 \toprule
 Element & Informacja \\
 \midrule
-Imię i nazwisko & Do uzupełnienia \\
-Numer albumu & Do uzupełnienia \\
-Kierunek/specjalność & Do uzupełnienia \\
-Tytuł projektu & Do uzupełnienia \\
-Link do repozytorium & \url{https://github.com/...} \\
+Imię i nazwisko & Bartłomiej Zygmunt \\
+Numer albumu & 179659 \\
+Kierunek/specjalność & Informatyka/Sztuczna inteligencja \\
+Tytuł projektu & SafeCargo RL: sterowanie ciężarówką z ochroną ładunku \\
+Link do repozytorium & \url{https://github.com/RhobarIII/SafeCargo-RL-sterowanie-ciezarowka-z-ochrona-ladunku} \\
 Data oddania & Do uzupełnienia \\
 \bottomrule
 \end{tabular}
@@ -31,87 +31,267 @@ Data oddania & Do uzupełnienia \\
 
 \subsection{Opis problemu}
 
-Należy krótko opisać problem rozwiązywany w~projekcie. 
-Opis powinien być zrozumiały bez czytania kodu źródłowego.
+Przedmiotem projektu jest sterowanie uproszczonym modelem ciężarówki z otwartą paką
+w dynamicznym środowisku miejskim zbudowanym w silniku Unity. Na pace pojazdu
+znajduje się delikatny ładunek (np. porcelana), reprezentowany w symulacji przez
+swobodnie leżący cylinder z komponentem \textit{Rigidbody}. Ładunek nie jest
+zamocowany do pojazdu, dlatego jego zachowanie wynika wyłącznie z fizyki symulacji
+i sposobu jazdy. Zadaniem pojazdu jest dostarczenie ładunku z punktu startowego
+do wskazanego celu po sieci dróg, na której działa sygnalizacja świetlna oraz
+poruszają się inne obiekty będące przeszkodami.
+
+Problem nie sprowadza się do samego dojechania do celu. Gwałtowne przyspieszanie,
+ostre hamowanie lub zbyt szybkie pokonywanie zakrętów powodują przechylanie
+i przesuwanie się ładunku, a w skrajnym przypadku jego upadek z paki. W modelu
+upadek oznacza zniszczenie towaru, a uderzenie ładunku bokiem cylindra (inaczej niż
+podstawą) jest traktowane jako jego uszkodzenie. Pojazd musi przy tym przestrzegać
+zasad ruchu (zatrzymywanie się na czerwonym świetle) i unikać kolizji
+z przeszkodami. Agent steruje pojazdem poprzez przyspieszanie, hamowanie i skręt.
+
+Istotą zadania jest kompromis pomiędzy trzema sprzecznymi celami: krótkim czasem
+dostawy, bezpieczeństwem ładunku oraz zgodnością z przepisami i brakiem kolizji.
+Dostawę uznajemy za udaną, gdy pojazd dotrze do celu, ładunek pozostanie na pace
+w stanie nieuszkodzonym, a w trakcie przejazdu nie wystąpią kolizje ani przejazd
+na czerwonym świetle.
 
 \subsection{Cel agenta}
 
-Należy wyjaśnić, co agent ma osiągnąć oraz kiedy jego działanie można uznać za poprawne lub skuteczne.
+Celem agenta jest sterowanie ciężarówką tak, aby dowieźć ładunek z punktu startowego
+do wskazanego celu w możliwie krótkim czasie, bez jego uszkodzenia, bez kolizji
+oraz z zachowaniem zasad ruchu drogowego.
+
+Działanie agenta uznajemy za poprawne, gdy w danym epizodzie spełnione są
+jednocześnie następujące warunki:
+\begin{itemize}
+    \item pojazd dociera do punktu docelowego przed upływem limitu kroków,
+    \item ładunek pozostaje na pace i nie zostaje uznany za uszkodzony,
+    \item nie dochodzi do kolizji z przeszkodami,
+    \item pojazd nie przejeżdża przez skrzyżowanie na czerwonym świetle.
+\end{itemize}
 
 \subsection{Uzasadnienie zastosowania uczenia się ze wzmocnieniem}
 
-Należy wyjaśnić, dlaczego problem można rozpatrywać jako problem uczenia się ze wzmocnieniem. W szczególności należy wskazać:
-\begin{itemize}
-    \item jakie decyzje są podejmowane sekwencyjnie,
-    \item w jaki sposób decyzje wpływają na przyszły stan środowiska,
-    \item dlaczego istotny jest wynik długoterminowy, a nie tylko natychmiastowa nagroda,
-    \item dlaczego zastosowanie agenta uczącego się jest uzasadnione.
-\end{itemize}
+Sterowanie ciężarówką jest zadaniem sekwencyjnym: w każdym kroku symulacji agent
+wybiera wartość przyspieszenia, hamowania i skrętu, a ciąg tych decyzji tworzy
+cały przejazd. Każda decyzja zmienia stan środowiska, ponieważ wpływa na prędkość
+i położenie pojazdu oraz na zachowanie ładunku, który reaguje na przyspieszenia
+z opóźnieniem i może się przechylić lub przesunąć. Skutki gwałtownego hamowania
+przed zakrętem lub zbyt szybkiego wejścia w zakręt ujawniają się więc dopiero
+w kolejnych krokach, a nie w chwili wykonania akcji.
+
+Z tego powodu liczy się wynik długoterminowy, a nie nagroda natychmiastowa.
+Agent, który maksymalizowałby wyłącznie postęp na najbliższym odcinku drogi,
+jechałby szybko i agresywnie, co prowadziłoby do uszkodzenia ładunku lub kolizji.
+Celem jest poprawnie zrealizowana dostawa w całym epizodzie, a nie szybkie
+pokonanie pojedynczej ulicy.
+
+Zastosowanie agenta uczącego się jest uzasadnione, ponieważ środowisko jest
+dynamiczne: poruszające się przeszkody i zmieniające się światła wymagają reakcji
+zależnej od aktualnej sytuacji. Ręczne zaprojektowanie reguł sterowania, które
+jednocześnie uwzględniają czas dojazdu, bezpieczeństwo ładunku, sygnalizację
+i unikanie kolizji, jest trudne, a klasyczny regulator zwykle optymalizuje
+jedno kryterium. Agent RL może natomiast nauczyć się kompromisu między tymi celami
+na podstawie doświadczeń zebranych w symulacji i oceny w postaci nagrody.
 
 \section{Formalizacja problemu RL/MDP}
 
 \subsection{Agent i środowisko}
 
-Należy opisać agenta, środowisko oraz sposób ich interakcji. Warto wskazać, co dzieje się w jednym kroku epizodu.
+Agentem jest uproszczony model ciężarówki z otwartą paką, sterowany z poziomu
+skryptu w Unity. Na pace leży swobodnie cylinder z komponentem \textit{Rigidbody},
+reprezentujący delikatny ładunek. Agent nie ma bezpośredniego wpływu na ładunek,
+oddziałuje na niego wyłącznie pośrednio, poprzez sposób prowadzenia pojazdu.
+
+Środowisko stanowi siatka ulic, na którą składają się drogi, skrzyżowania
+z sygnalizacją świetlną oraz przeszkody. Przeszkody nieruchome (sześciany
+imitujące budynki) ograniczają przestrzeń jezdną. Przeszkody ruchome to inne
+pojazdy, które poruszają się według sztywnych reguł po wyznaczonych trasach
+(z użyciem \textit{NavMesh}) i reagują na sygnalizację świetlną; nie są one
+uczone. W początkowych etapach uczenia środowisko ma uproszczoną postać
+(proste drogi bez ruchu) i jest stopniowo rozbudowywane.
+
+Interakcja agenta ze środowiskiem odbywa się w pętli decyzyjnej. W każdym kroku
+agent otrzymuje obserwację, wybiera akcję sterującą (przyspieszenie, hamowanie,
+skręt), a środowisko zwraca nagrodę oraz nową obserwację. Jeden krok epizodu
+odpowiada jednej decyzji agenta, wykonywanej w cyklu fizyki Unity (lub co
+kilka cykli, jeżeli zostanie to uznane za korzystniejsze). W tym czasie
+środowisko aktualizuje położenie przeszkód ruchomych oraz stan sygnalizacji,
+a silnik fizyczny wyznacza ruch pojazdu i zachowanie ładunku.
 
 \subsection{Stan lub obserwacja}
 
-Należy opisać informacje dostępne dla agenta. Jeżeli agent nie obserwuje pełnego stanu środowiska, należy wyjaśnić różnicę między stanem środowiska a obserwacją agenta.
+Pełny stan środowiska obejmuje położenie i prędkość wszystkich pojazdów,
+fazy wszystkich świateł oraz pełną fizykę ładunku. Agent nie widzi tego w całości:
+otrzymuje wektor obserwacji złożony z wielkości dotyczących własnego pojazdu,
+ładunku i najbliższego otoczenia. Obserwacja jest więc częściowa. Przeszkody
+zasłonięte przez budynki lub znajdujące się poza zasięgiem czujników pozostają
+dla agenta niewidoczne. Aby ograniczyć skutki tego braku informacji, do obserwacji
+dodano prędkości i przyspieszenia, które niosą informację o niedawnej przeszłości.
+Wszystkie wartości są normalizowane do przedziału $[-1, 1]$ lub $[0, 1]$.
 
 \begin{center}
 \begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
 \toprule
 Składowa stanu/obserwacji & Znaczenie \\
 \midrule
-Do uzupełnienia & Do uzupełnienia \\
-Do uzupełnienia & Do uzupełnienia \\
-Do uzupełnienia & Do uzupełnienia \\
+Prędkość liniowa pojazdu & Aktualna prędkość wzdłuż osi pojazdu, znormalizowana względem prędkości maksymalnej \\
+Prędkość kątowa pojazdu & Szybkość obrotu pojazdu, istotna przy ocenie ryzyka w zakręcie \\
+Przyspieszenie z poprzedniego kroku & Informacja o niedawnym szarpnięciu, które mogło wytrącić ładunek z równowagi \\
+Kierunek do następnego waypointu & Kąt między osią pojazdu a kierunkiem do kolejnego punktu trasy \\
+Odległość do następnego waypointu & Znormalizowana odległość do kolejnego punktu trasy \\
+Odczyty czujników (raycasty) & Odległości do przeszkód w kilku kierunkach przed pojazdem i z boków, w ograniczonym zasięgu \\
+Stan najbliższego światła & Faza sygnalizacji (czerwone, żółte, zielone) kodowana wektorem jednostkowym \\
+Odległość do linii zatrzymania & Znormalizowana odległość do najbliższego skrzyżowania z sygnalizacją \\
+Przechył ładunku & Kąt między osią cylindra a pionem \\
+Położenie ładunku względem paki & Przesunięcie ładunku względem środka paki w osiach poprzecznej i podłużnej \\
+Prędkość ładunku względem paki & Względna prędkość ładunku, wskazująca na rozpoczynające się przesuwanie \\
 \bottomrule
 \end{tabular}
 \end{center}
 
 \subsection{Akcje}
 
-Należy opisać zbiór akcji dostępnych dla agenta. 
-Jeżeli niektóre akcje są niedozwolone w~określonych stanach, 
-należy to wyjaśnić.
+Przestrzeń akcji jest dyskretna i składa się z dwóch niezależnych decyzji
+podejmowanych w każdym kroku: wyboru sterowania napędem oraz wyboru kierunku skrętu.
+Daje to $3 \times 3 = 9$ kombinacji. Dyskretyzacja upraszcza uczenie i jest zgodna
+z algorytmami omawianymi na wykładzie; jej wadą jest mniej płynne sterowanie niż
+w przypadku akcji ciągłych, co ograniczono poprzez łagodną zmianę wartości
+przyspieszenia w kolejnych krokach.
 
 \begin{center}
 \begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
 \toprule
 Akcja & Opis \\
 \midrule
-Do uzupełnienia & Do uzupełnienia \\
-Do uzupełnienia & Do uzupełnienia \\
-Do uzupełnienia & Do uzupełnienia \\
+Napęd: przyspiesz & Przyłożenie momentu napędowego, zwiększenie prędkości pojazdu \\
+Napęd: toczenie & Brak napędu i hamulca, pojazd zwalnia wskutek oporów \\
+Napęd: hamuj & Przyłożenie siły hamowania, zmniejszenie prędkości \\
+Skręt: w lewo & Skręt kół przednich o ustalony kąt w lewo \\
+Skręt: prosto & Koła ustawione równolegle do osi pojazdu \\
+Skręt: w prawo & Skręt kół przednich o ustalony kąt w prawo \\
 \bottomrule
 \end{tabular}
 \end{center}
 
+Wszystkie akcje są dozwolone w każdym stanie, jednak część z nich jest w danych
+sytuacjach niekorzystna i zniechęcana nagrodą (np. przyspieszanie przy czerwonym
+świetle lub gwałtowne hamowanie z niestabilnym ładunkiem). Nie wprowadzamy twardych
+zakazów, ponieważ ograniczenia związane z bezpieczeństwem i przepisami są zawarte
+w funkcji nagrody. Hamowanie nie powoduje jazdy do tyłu: przy zerowej prędkości
+akcja \textit{hamuj} utrzymuje pojazd w miejscu.
+
+
 \subsection{Funkcja nagrody}
 
-Należy dokładnie opisać funkcję nagrody. Opis powinien zawierać nie tylko wzór lub kod, ale również uzasadnienie przyjętych wartości.
+Funkcja nagrody jest hipotezą projektową: zestawem zdarzeń, które agent ma
+maksymalizować lub unikać. Środowisko Unity (ML-Agents) nie narzuca jej postaci,
+a jedynie sumuje nagrody zgłaszane w kolejnych krokach. Przyjęto składniki
+o wartościach terminalnych rzędu $\pm 1$ oraz znacznie mniejsze składniki
+pomocnicze, zgodnie z zaleceniami dokumentacji ML-Agents.
 
 \begin{equation}
-    r_t = \text{do uzupełnienia}
+    r_t = r^{cel}_t + r^{post}_t + r^{ład}_t + r^{reg}_t + r^{krok}_t
 \end{equation}
 
-W tej sekcji należy wyjaśnić:
-\begin{itemize}
-    \item za co agent otrzymuje nagrodę dodatnią,
-    \item za co agent otrzymuje karę,
-    \item czy występuje kara za krok,
-    \item czy występują ograniczenia twarde lub miękkie,
-    \item czy nagroda nie zachęca agenta do niepożądanego zachowania.
-\end{itemize}
+\begin{center}
+\begin{tabular}{p{0.22\textwidth}p{0.45\textwidth}p{0.20\textwidth}}
+\toprule
+Składnik & Zdarzenie & Wartość \\
+\midrule
+$r^{cel}$ & Dotarcie do celu z nieuszkodzonym ładunkiem (koniec epizodu) & $+1{,}0$ \\
+$r^{post}$ & Zbliżenie się do następnego waypointu o $\Delta d$ & $+\beta\,\Delta d$ \\
+$r^{ład}$ & Upadek ładunku z paki (koniec epizodu) & $-1{,}0$ \\
+$r^{ład}$ & Uderzenie ładunku ścianką boczną (jednorazowo) & $-0{,}2$ \\
+$r^{ład}$ & Przechył ładunku powyżej progu $\theta_0$ (na krok) & $-0{,}01\cdot\frac{\theta-\theta_0}{\theta_{max}-\theta_0}$ \\
+$r^{reg}$ & Kolizja pojazdu z przeszkodą (koniec epizodu) & $-1{,}0$ \\
+$r^{reg}$ & Wjazd na skrzyżowanie na czerwonym świetle (jednorazowo) & $-0{,}5$ \\
+$r^{reg}$ & Jazda pod prąd (na krok) & $-0{,}01$ \\
+$r^{reg}$ & Bezpodstawne stanie w miejscu (na krok) & $-0{,}005$ \\
+$r^{krok}$ & Każdy krok & $-0{,}001$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+Nagrodę dodatnią agent otrzymuje za dostarczenie nieuszkodzonego ładunku
+do celu oraz za postęp wzdłuż trasy. Składnik postępu ma postać różnicy
+odległości do waypointu, czyli odpowiada shapingowi potencjałowemu
+$F = \gamma\Phi(s') - \Phi(s)$ z $\Phi(s) = -d(s)$, który nie zmienia optymalnej
+polityki. Współczynnik $\beta$ dobrano tak, aby suma nagród za postęp na całej
+trasie była mniejsza od nagrody za dotarcie do celu, dzięki czemu cel pozostaje
+głównym sygnałem.
+
+Kary dotyczą ładunku (upadek, uderzenie, nadmierny przechył), kolizji, przejazdu
+na czerwonym świetle, jazdy pod prąd i bezczynności. Występuje mała kara
+za każdy krok, która zachęca do sprawnej dostawy. Jej wartość jest o rząd
+wielkości mniejsza od kar za zdarzenia istotne, aby agent nie unikał ruchu
+bardziej niż kolizji.
+
+Ograniczenia twarde, kończące epizod, to upadek ładunku i kolizja pojazdu.
+Ograniczenia miękkie, tylko obniżające zwrot, to przechył ładunku, uderzenie
+ładunku ścianką boczną oraz naruszenia przepisów. Kara za stanie w miejscu jest
+naliczana wyłącznie wtedy, gdy światło nie jest czerwone i brak przeszkody
+w bezpośrednim sąsiedztwie, aby nie penalizować poprawnego zatrzymania.
+
+Zagrożenia związane z niepożądanym zachowaniem: (i) zbyt mała kara za czerwone
+światło może uczynić jego ignorowanie opłacalnym; (ii) nadmierna kara za
+przechył może prowadzić do strategii biernej, czyli stania lub jazdy z minimalną
+prędkością, co ograniczają kara za krok i kara za bezczynność; (iii) składnik
+postępu może zachęcać do jazdy kółkami przy waypoincie, co ogranicza się przez
+naliczanie go tylko za zmniejszenie odległości do kolejnego, jeszcze
+nieosiągniętego punktu. Poprawność funkcji nagrody zostanie zweryfikowana
+poprzez obserwację zachowania agenta, a nie tylko wykresu nagrody.
 
 \subsection{Warunki zakończenia epizodu}
 
-Należy wskazać wszystkie sytuacje, w których epizod zostaje zakończony, np. osiągnięcie celu, kolizja, wyczerpanie energii, przekroczenie limitu kroków albo wejście w stan porażki.
+Epizod kończy się w jednej z poniższych sytuacji:
+\begin{itemize}
+    \item \textbf{sukces:} pojazd dociera do punktu docelowego z ładunkiem
+    pozostającym na pace,
+    \item \textbf{upadek ładunku:} ładunek opuszcza przestrzeń paki lub jego oś
+    odchyla się od pionu o więcej niż ustalony kąt krytyczny,
+    \item \textbf{kolizja:} pojazd uderza w przeszkodę nieruchomą lub ruchomą,
+    \item \textbf{wyjazd poza drogę:} pojazd opuszcza obszar jezdni,
+    \item \textbf{limit kroków:} przekroczono maksymalną liczbę kroków epizodu
+    (przerwanie epizodu bez sukcesu, które obejmuje także zbyt długie stanie
+    w miejscu).
+\end{itemize}
+
+Przejazd na czerwonym świetle, uderzenie ładunku ścianką boczną i przechył
+ładunku nie kończą epizodu, a jedynie obniżają zwrot (ograniczenia miękkie).
+Wszystkie warunki terminalne są zgodne z funkcją nagrody opisaną w poprzednim
+podrozdziale. Po zakończeniu epizodu środowisko jest resetowane: pojazd
+i ładunek wracają do pozycji startowej, a przeszkody ruchome i sygnalizacja
+do stanu początkowego.
 
 \subsection{Założenia i ograniczenia środowiska}
 
-Należy opisać uproszczenia przyjęte w projekcie, ograniczenia modelu środowiska oraz elementy, które nie zostały uwzględnione.
+W projekcie przyjęto następujące uproszczenia:
+\begin{itemize}
+    \item model ciężarówki jest uproszczony (brak realistycznego zawieszenia,
+    skrzyni biegów i układu hamulcowego), a jego parametry dobrano tak, aby
+    zachowanie było poprawne jakościowo, a nie dokładnie odwzorowywało pojazd
+    rzeczywisty,
+    \item ładunek jest reprezentowany przez pojedynczy cylinder z komponentem
+    \textit{Rigidbody}; nie modelujemy materiału, pękania ani zamocowania
+    ładunku, a uszkodzenie jest definiowane geometrycznie (upadek, uderzenie
+    ścianką boczną, nadmierny przechył),
+    \item ruchome przeszkody poruszają się według sztywnych reguł (\textit{NavMesh})
+    i nie są uczone; nie uwzględniamy pieszych, rowerzystów ani zachowań
+    nieprzewidywalnych,
+    \item sygnalizacja świetlna działa według ustalonego cyklu, a przepisy ruchu
+    ograniczono do zatrzymywania się na czerwonym świetle i jazdy właściwą stroną,
+    \item mapa jest uproszczoną siatką dróg z budynkami w postaci brył
+    geometrycznych; nie występują zmienne warunki zewnętrzne (nawierzchnia,
+    pogoda, pora dnia),
+    \item trasa globalna jest nadawana przez planer (waypointy), a agent uczy się
+    wyłącznie sterowania lokalnego,
+    \item obserwacja agenta jest częściowa, co ogranicza jego możliwości
+    w sytuacjach z ograniczoną widocznością.
+\end{itemize}
+
+Wyniki uzyskane w symulacji nie są bezpośrednio przenoszone na pojazd rzeczywisty.
+Celem projektu jest analiza procesu uczenia i kompromisów w funkcji nagrody,
+a nie budowa gotowego systemu transportowego.
 
 \section{Implementacja}
 

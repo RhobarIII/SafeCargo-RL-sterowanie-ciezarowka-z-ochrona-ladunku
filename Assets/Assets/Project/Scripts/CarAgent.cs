@@ -5,18 +5,23 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using Ezereal;
 
-// Agent uczący się dojeżdżać autem do losowego celu na płaszczyźnie (Etap 1).
+// Agent dojeżdża do losowego celu; w Etapie 2 resetuje też ładunek.
 public class CarAgent : Agent
 {
     [Header("Referencje")]
     [SerializeField] private EzerealCarController car;
     [SerializeField] private Transform target;
     [SerializeField] private Transform trainingArea;
+    [SerializeField] private Rigidbody cargoRb;
+    [SerializeField] private Transform cargoStartPoint;
+
+    [Header("Ładunek")]
+    [SerializeField] private float cargoSettleTime = 0.5f;
 
     [Header("Środowisko")]
     [SerializeField] private float areaSize = 70f;          // do normalizacji obserwacji
-    [SerializeField] private float spawnRange = 35f;        // cel losowany w +-35 m
-    [SerializeField] private float minTargetDistance = 15f; // min. odległość celu od startu
+    [SerializeField] private float spawnRange = 20f;        // cel losowany w +-35 m
+    [SerializeField] private float minTargetDistance = 5f; // min. odległość celu od startu
     [SerializeField] private float goalRadius = 3f;         // dojazd = odległość < 3 m
 
     [Header("Nagrody")]
@@ -29,12 +34,18 @@ public class CarAgent : Agent
     private Vector3 startLocalPos;
     private Quaternion startLocalRot;
     private float previousDistance;
+    private float cargoSettlingUntil;
 
     public override void Initialize()
     {
         rb = car.vehicleRB;
         body = rb.transform;
         car.externalControl = true; // klawiatura wyłączona, steruje agent
+
+        if ((cargoRb == null) != (cargoStartPoint == null))
+        {
+            Debug.LogError("Przypisz jednocześnie Rigidbody ładunku i CargoStartPoint.", this);
+        }
 
         // Zapamiętujemy pozycję startową auta względem TrainingArea
         startLocalPos = trainingArea.InverseTransformPoint(body.position);
@@ -48,6 +59,22 @@ public class CarAgent : Agent
         body.SetPositionAndRotation(trainingArea.TransformPoint(startLocalPos),
                                     trainingArea.rotation * startLocalRot);
         Physics.SyncTransforms();
+
+        // Reset ładunku tylko wtedy, gdy referencje są przypisane (Etap 2).
+        if (cargoRb != null && cargoStartPoint != null)
+        {
+            car.SetInputs(0f, 1f, 0f);
+            cargoRb.position = cargoStartPoint.position;
+            cargoRb.rotation = cargoStartPoint.rotation;
+            cargoRb.linearVelocity = Vector3.zero;
+            cargoRb.angularVelocity = Vector3.zero;
+            cargoSettlingUntil = Time.time + cargoSettleTime;
+            Physics.SyncTransforms();
+        }
+        else
+        {
+            cargoSettlingUntil = 0f;
+        }
 
         // 2. Losowy cel, odpowiednio daleko od startu
         Vector3 localTarget;
@@ -78,6 +105,13 @@ public class CarAgent : Agent
 
     public override void OnActionReceived(ActionBuffers actions)
     {
+        // Trzymamy pojazd w miejscu, gdy cylinder łagodnie opada na pakę.
+        if (Time.time < cargoSettlingUntil)
+        {
+            car.SetInputs(0f, 1f, 0f);
+            return;
+        }
+
         // Gałąź 0: napęd (0 toczenie, 1 gaz, 2 hamulec); gałąź 1: skręt (0 prosto, 1 lewo, 2 prawo)
         int drive = actions.DiscreteActions[0];
         int steer = actions.DiscreteActions[1];
