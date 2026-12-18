@@ -640,6 +640,7 @@ MonoBehaviour:
   progressReward: 0.07
   goalReward: 1
   failPenalty: -1
+  alignmentRewardScale: 0.005
 --- !u!114 &425144727
 MonoBehaviour:
   m_ObjectHideFlags: 0

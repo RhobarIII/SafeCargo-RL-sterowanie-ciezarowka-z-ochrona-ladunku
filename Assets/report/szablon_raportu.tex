@@ -54,297 +54,315 @@ Dostawę uznajemy za udaną, gdy pojazd dotrze do celu, ładunek pozostanie na p
 w stanie nieuszkodzonym, a w trakcie przejazdu nie wystąpią kolizje ani przejazd
 na czerwonym świetle.
 
+\paragraph{Aktualny stan Etapu 2.}
+W aktualnej implementacji agent otrzymuje losowo ustawiany cel i resetuje cylinder
+na punkcie \textit{CargoStartPoint}. Epizod kończy się sukcesem po wejściu pojazdu
+w promień 3 m od celu i jednoczesnym utrzymaniu przechyłu ładunku poniżej $75^\circ$.
+Porażka pojazdu jest kończona, gdy pojazd spadnie poniżej obszaru lub przewróci się.
+W aktualnej scenie zapisano także limit 2000 kroków. Ruch uliczny, światła i działające
+przeszkody nie są potwierdzonymi elementami tej implementacji.
+
 \subsection{Cel agenta}
 
-Celem agenta jest sterowanie ciężarówką tak, aby dowieźć ładunek z punktu startowego
-do wskazanego celu w możliwie krótkim czasie, bez jego uszkodzenia, bez kolizji
-oraz z zachowaniem zasad ruchu drogowego.
+Celem agenta w Etapie 2 jest prowadzenie ciężarówki do losowo wybranego celu
+przy jednoczesnym ograniczaniu przechyłu cylindra na pace. Scena wykorzystuje
+promień celu 3 m i krytyczny próg przechyłu $75^\circ$. Epizod ma limit 2000 kroków.
 
-Działanie agenta uznajemy za poprawne, gdy w danym epizodzie spełnione są
-jednocześnie następujące warunki:
+Działanie agenta uznajemy za poprawne, gdy jednocześnie spełnione są warunki:
 \begin{itemize}
-    \item pojazd dociera do punktu docelowego przed upływem limitu kroków,
-    \item ładunek pozostaje na pace i nie zostaje uznany za uszkodzony,
-    \item nie dochodzi do kolizji z przeszkodami,
-    \item pojazd nie przejeżdża przez skrzyżowanie na czerwonym świetle.
+    \item pojazd znajdzie się mniej niż 3 m od aktualnie wylosowanego celu,
+    \item przechył ładunku będzie niższy niż $75^\circ$ w momencie spełnienia warunku odległości.
 \end{itemize}
+
+Kolizje z przeszkodami, sygnalizacja świetlna i ruch uliczny nie są obecnie
+obsługiwane w Etapie 2 i nie powinny być zaliczane do kryteriów jego sukcesu.
 
 \subsection{Uzasadnienie zastosowania uczenia się ze wzmocnieniem}
 
-Sterowanie ciężarówką jest zadaniem sekwencyjnym: w każdym kroku symulacji agent
-wybiera wartość przyspieszenia, hamowania i skrętu, a ciąg tych decyzji tworzy
-cały przejazd. Każda decyzja zmienia stan środowiska, ponieważ wpływa na prędkość
-i położenie pojazdu oraz na zachowanie ładunku, który reaguje na przyspieszenia
-z opóźnieniem i może się przechylić lub przesunąć. Skutki gwałtownego hamowania
-przed zakrętem lub zbyt szybkiego wejścia w zakręt ujawniają się więc dopiero
-w kolejnych krokach, a nie w chwili wykonania akcji.
+Sterowanie ciężarówką w Etapie 2 jest zadaniem sekwencyjnym. W każdym kroku decyzyjnym
+agent wybiera napęd i skręt, a kolejność tych decyzji zmienia prędkość i położenie pojazdu
+oraz wpływa na ładunek reagujący zgodnie z symulacją fizyki.
 
-Z tego powodu liczy się wynik długoterminowy, a nie nagroda natychmiastowa.
-Agent, który maksymalizowałby wyłącznie postęp na najbliższym odcinku drogi,
-jechałby szybko i agresywnie, co prowadziłoby do uszkodzenia ładunku lub kolizji.
-Celem jest poprawnie zrealizowana dostawa w całym epizodzie, a nie szybkie
-pokonanie pojedynczej ulicy.
+Zastosowanie uczenia ze wzmocnieniem pozwala nie wymyślać ręcznych reguł dla wszystkich
+możliwych położeń celu i stanów pojazdu. Agent może nauczyć się kompromisu pomiędzy
+zmniejszaniem odległości, ustawieniem przodem do celu, szybkością dostawy i ograniczaniem
+przechyłu ładunku na podstawie obserwacji oraz nagród implementowanych w środowisku.
+Aktualna funkcja nagrody obejmuje postęp do celu, małą nagrodę za ustawienie pojazdu,
+karę za czas i krytyczny przechył oraz nagrodę za sukces lub karę za porażkę pojazdu.
 
-Zastosowanie agenta uczącego się jest uzasadnione, ponieważ środowisko jest
-dynamiczne: poruszające się przeszkody i zmieniające się światła wymagają reakcji
-zależnej od aktualnej sytuacji. Ręczne zaprojektowanie reguł sterowania, które
-jednocześnie uwzględniają czas dojazdu, bezpieczeństwo ładunku, sygnalizację
-i unikanie kolizji, jest trudne, a klasyczny regulator zwykle optymalizuje
-jedno kryterium. Agent RL może natomiast nauczyć się kompromisu między tymi celami
-na podstawie doświadczeń zebranych w symulacji i oceny w postaci nagrody.
+Zakres ten nie obejmuje obecnie ruchu ulicznego, sygnalizacji ani przeszkód.
 
 \section{Formalizacja problemu RL/MDP}
 
 \subsection{Agent i środowisko}
 
-Agentem jest uproszczony model ciężarówki z otwartą paką, sterowany z poziomu
-skryptu w Unity. Na pace leży swobodnie cylinder z komponentem \textit{Rigidbody},
-reprezentujący delikatny ładunek. Agent nie ma bezpośredniego wpływu na ładunek,
-oddziałuje na niego wyłącznie pośrednio, poprzez sposób prowadzenia pojazdu.
+Agentem jest skrypt \texttt{CarAgent}, sterujący jednym pojazdem na obszarze
+\texttt{TrainingArea} w scenie \texttt{Etap\_2}. Na pace znajduje się cylinder
+z komponentem \textit{Rigidbody}, resetowany na pozycji \texttt{CargoStartPoint}.
+Agent nie steruje ładunkiem bezpośrednio, lecz wpływa na niego pośrednio przez
+napęd i skręt pojazdu.
 
-Środowisko stanowi siatka ulic, na którą składają się drogi, skrzyżowania
-z sygnalizacją świetlną oraz przeszkody. Przeszkody nieruchome (sześciany
-imitujące budynki) ograniczają przestrzeń jezdną. Przeszkody ruchome to inne
-pojazdy, które poruszają się według sztywnych reguł po wyznaczonych trasach
-(z użyciem \textit{NavMesh}) i reagują na sygnalizację świetlną; nie są one
-uczone. W początkowych etapach uczenia środowisko ma uproszczoną postać
-(proste drogi bez ruchu) i jest stopniowo rozbudowywane.
+Celem środowiska jest losowe ustawienie znacznika celu na obszarze treningowym
+w każdym epizodzie i przyznanie zwrotu za zbliżanie pojazdu do niego oraz utrzymanie
+ładunku. Epizod kończy się sukcesem po wejściu pojazdu w promień celu przy jednoczesnym
+utrzymaniu przechyłu poniżej progu krytycznego. Zakończeniem jest także spadnięcie
+pojazdu z obszaru, przewrócenie pojazdu albo osiągnięcie limitu 2000 kroków.
+Krytyczny przechył samodzielnie nie kończy epizodu; generuje jednorazową karę.
 
-Interakcja agenta ze środowiskiem odbywa się w pętli decyzyjnej. W każdym kroku
-agent otrzymuje obserwację, wybiera akcję sterującą (przyspieszenie, hamowanie,
-skręt), a środowisko zwraca nagrodę oraz nową obserwację. Jeden krok epizodu
-odpowiada jednej decyzji agenta, wykonywanej w cyklu fizyki Unity (lub co
-kilka cykli, jeżeli zostanie to uznane za korzystniejsze). W tym czasie
-środowisko aktualizuje położenie przeszkód ruchomych oraz stan sygnalizacji,
-a silnik fizyczny wyznacza ruch pojazdu i zachowanie ładunku.
+Agent podejmuje dyskretną decyzję napędu i skrętu co 5 kroków fizyki Unity,
+co wynika z komponentu \texttt{DecisionRequester}. Po decyzji skrypt ustawia sygnały
+sterujące kontrolera pojazdu, a silnik fizyczny aktualizuje położenie pojazdu i ładunku.
+Aktualna scena nie zawiera potwierdzonych ruchomych przeszkód, sygnalizacji świetlnej
+ani regularnej sieci dróg.
 
 \subsection{Stan lub obserwacja}
 
-Pełny stan środowiska obejmuje położenie i prędkość wszystkich pojazdów,
-fazy wszystkich świateł oraz pełną fizykę ładunku. Agent nie widzi tego w całości:
-otrzymuje wektor obserwacji złożony z wielkości dotyczących własnego pojazdu,
-ładunku i najbliższego otoczenia. Obserwacja jest więc częściowa. Przeszkody
-zasłonięte przez budynki lub znajdujące się poza zasięgiem czujników pozostają
-dla agenta niewidoczne. Aby ograniczyć skutki tego braku informacji, do obserwacji
-dodano prędkości i przyspieszenia, które niosą informację o niedawnej przeszłości.
-Wszystkie wartości są normalizowane do przedziału $[-1, 1]$ lub $[0, 1]$.
+Wektor obserwacji ma w Etapie 2 rozmiar 16 i jest zbudowany z danych pojazdu oraz ładunku.
+Pełna liczba składowych jest zachowana wtedy, gdy przypisane są \texttt{cargoRb},
+\texttt{CargoStartPoint} i \texttt{BedFrame}, co ma miejsce w scenie Etap\_2.
+Obserwacja nie zawiera raycastów, waypointów, świateł ani danych o ruchu ulicznym.
 
 \begin{center}
-\begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
+\begin{tabular}{p{0.08\textwidth}p{0.38\textwidth}p{0.43\textwidth}}
 \toprule
-Składowa stanu/obserwacji & Znaczenie \\
+Lp. & Składowa & Normalizacja / znaczenie \\
 \midrule
-Prędkość liniowa pojazdu & Aktualna prędkość wzdłuż osi pojazdu, znormalizowana względem prędkości maksymalnej \\
-Prędkość kątowa pojazdu & Szybkość obrotu pojazdu, istotna przy ocenie ryzyka w zakręcie \\
-Przyspieszenie z poprzedniego kroku & Informacja o niedawnym szarpnięciu, które mogło wytrącić ładunek z równowagi \\
-Kierunek do następnego waypointu & Kąt między osią pojazdu a kierunkiem do kolejnego punktu trasy \\
-Odległość do następnego waypointu & Znormalizowana odległość do kolejnego punktu trasy \\
-Odczyty czujników (raycasty) & Odległości do przeszkód w kilku kierunkach przed pojazdem i z boków, w ograniczonym zasięgu \\
-Stan najbliższego światła & Faza sygnalizacji (czerwone, żółte, zielone) kodowana wektorem jednostkowym \\
-Odległość do linii zatrzymania & Znormalizowana odległość do najbliższego skrzyżowania z sygnalizacją \\
-Przechył ładunku & Kąt między osią cylindra a pionem \\
-Położenie ładunku względem paki & Przesunięcie ładunku względem środka paki w osiach poprzecznej i podłużnej \\
-Prędkość ładunku względem paki & Względna prędkość ładunku, wskazująca na rozpoczynające się przesuwanie \\
+1--2 & Położenie celu & Wektor celu przekształcony do układu pojazdu; składowe x i z dzielone przez 70 i ograniczone do [-1, 1] \\
+3--4 & Prędkość pojazdu & Prędkość boczna i wzdłużna w układu pojazdu, dzielone przez 30 \\
+5 & Prędkość obrotowa pojazdu & Składowa kątowa Y dzielona przez 3 \\
+6--8 & Położenie ładunku & Lokalne położenie środka masy względem BedFrame, każda oś dzielona przez 1 i ograniczona do [-1, 1] \\
+9--11 & Prędkość ładunku & Relatywna prędkość liniowa względem paki, każda oś dzielona przez 10 i ograniczona do [-1, 1] \\
+12--14 & Orientacja ładunku & Trzy składowe wektora kierunku góry cylindra przetransformowane do układu BedFrame \\
+15--16 & Prędkość kątowa ładunku & Relatywne prędkości X i Z dzielone przez 5 i ograniczone do [-1, 1] \\
 \bottomrule
 \end{tabular}
 \end{center}
+
+Nie są obserwowane przyspieszenia z poprzednich kroków ani bezpośredni kąt przechyłu;
+kod oblicza przechył osobno na podstawie orientacji cylindra i ramy paki.
 
 \subsection{Akcje}
 
-Przestrzeń akcji jest dyskretna i składa się z dwóch niezależnych decyzji
-podejmowanych w każdym kroku: wyboru sterowania napędem oraz wyboru kierunku skrętu.
-Daje to $3 \times 3 = 9$ kombinacji. Dyskretyzacja upraszcza uczenie i jest zgodna
-z algorytmami omawianymi na wykładzie; jej wadą jest mniej płynne sterowanie niż
-w przypadku akcji ciągłych, co ograniczono poprzez łagodną zmianę wartości
-przyspieszenia w kolejnych krokach.
+Agent używa dwóch dyskretnych gałęzi akcji. Gałąź napędu ma trzy wartości,
+a gałąź skrętu również trzy, co daje $3 \times 3 = 9$ kombinacji. Decyzja podejmowana jest
+co 5 kroków przez komponent \texttt{DecisionRequester}.
 
 \begin{center}
-\begin{tabular}{p{0.30\textwidth}p{0.60\textwidth}}
+\begin{tabular}{p{0.28\textwidth}p{0.62\textwidth}}
 \toprule
-Akcja & Opis \\
+Wartość & Mapowanie w CarAgent \\
 \midrule
-Napęd: przyspiesz & Przyłożenie momentu napędowego, zwiększenie prędkości pojazdu \\
-Napęd: toczenie & Brak napędu i hamulca, pojazd zwalnia wskutek oporów \\
-Napęd: hamuj & Przyłożenie siły hamowania, zmniejszenie prędkości \\
-Skręt: w lewo & Skręt kół przednich o ustalony kąt w lewo \\
-Skręt: prosto & Koła ustawione równolegle do osi pojazdu \\
-Skręt: w prawo & Skręt kół przednich o ustalony kąt w prawo \\
+Napęd 0 & Brak przyspieszenia i hamowania: acc = 0, brake = 0 \\
+Napęd 1 & Przyspieszenie: acc = 1, brake = 0 \\
+Napęd 2 & Hamowanie: acc = 0, brake = 1 \\
+Skręt 0 & Jazda prosto: steer = 0 \\
+Skręt 1 & Skręt w lewo: steer = -1 \\
+Skręt 2 & Skręt w prawo: steer = 1 \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Wszystkie akcje są dozwolone w każdym stanie, jednak część z nich jest w danych
-sytuacjach niekorzystna i zniechęcana nagrodą (np. przyspieszanie przy czerwonym
-świetle lub gwałtowne hamowanie z niestabilnym ładunkiem). Nie wprowadzamy twardych
-zakazów, ponieważ ograniczenia związane z bezpieczeństwem i przepisami są zawarte
-w funkcji nagrody. Hamowanie nie powoduje jazdy do tyłu: przy zerowej prędkości
-akcja \textit{hamuj} utrzymuje pojazd w miejscu.
-
-
+W trybie Heuristic agent mapuje W lub strzałkę w górę na przyspieszanie, S lub strzałkę
+w dół na hamowanie, A lub strzałkę w lewo na skręt w lewo oraz D lub strzałkę w prawo
+na skręt w prawo. Dla tych kombinacji nie stosowane są dodatkowe twarde ograniczenia
+ani zakazy ruchu. Podczas początkowego uspokojenia ładunku akcje agenta nie są realizowane,
+a pojazd otrzymuje acc = 0, brake = 1 i steer = 0.
 \subsection{Funkcja nagrody}
 
-Funkcja nagrody jest hipotezą projektową: zestawem zdarzeń, które agent ma
-maksymalizować lub unikać. Środowisko Unity (ML-Agents) nie narzuca jej postaci,
-a jedynie sumuje nagrody zgłaszane w kolejnych krokach. Przyjęto składniki
-o wartościach terminalnych rzędu $\pm 1$ oraz znacznie mniejsze składniki
-pomocnicze, zgodnie z zaleceniami dokumentacji ML-Agents.
+Funkcja nagrody jest sumą składników dodawanych w metodzie \texttt{OnActionReceived}
+po zakończeniu fazy uspokojenia ładunku:
 
 \begin{equation}
-    r_t = r^{cel}_t + r^{post}_t + r^{ład}_t + r^{reg}_t + r^{krok}_t
+ r_t = 0.07\left(d_{t-1}-d_t\right)
+     + 0.005\left(a_t-a_{t-1}\right)
+     - \frac{0.5}{\text{MaxStep}}
+     + r^{ład}_t
+     + r^{terminal}_t,
 \end{equation}
 
+gdzie $d_t$ jest poziomą odległością pojazdu od celu, $a_t$ jest cosinusem
+kierunku pojazdu względem kierunku do celu, a $r^{ład}_t$ wynosi $-1$ jednorazowo
+przy przechyleniu ładunku o co najmniej $75^\circ$. Wyrażenie $-0.5/\text{MaxStep}$
+jest karą za czas; przy \texttt{MaxStep}=2000 wynosi około $-0.00025$ na krok.
+Przy krytycznym przechyleniu ta kara jest doliczana ponownie w tym samym kroku.
+
 \begin{center}
-\begin{tabular}{p{0.22\textwidth}p{0.45\textwidth}p{0.20\textwidth}}
+\begin{tabular}{p{0.28\textwidth}p{0.45\textwidth}p{0.17\textwidth}}
 \toprule
 Składnik & Zdarzenie & Wartość \\
 \midrule
-$r^{cel}$ & Dotarcie do celu z nieuszkodzonym ładunkiem (koniec epizodu) & $+1{,}0$ \\
-$r^{post}$ & Zbliżenie się do następnego waypointu o $\Delta d$ & $+\beta\,\Delta d$ \\
-$r^{ład}$ & Upadek ładunku z paki (koniec epizodu) & $-1{,}0$ \\
-$r^{ład}$ & Uderzenie ładunku ścianką boczną (jednorazowo) & $-0{,}2$ \\
-$r^{ład}$ & Przechył ładunku powyżej progu $\theta_0$ (na krok) & $-0{,}01\cdot\frac{\theta-\theta_0}{\theta_{max}-\theta_0}$ \\
-$r^{reg}$ & Kolizja pojazdu z przeszkodą (koniec epizodu) & $-1{,}0$ \\
-$r^{reg}$ & Wjazd na skrzyżowanie na czerwonym świetle (jednorazowo) & $-0{,}5$ \\
-$r^{reg}$ & Jazda pod prąd (na krok) & $-0{,}01$ \\
-$r^{reg}$ & Bezpodstawne stanie w miejscu (na krok) & $-0{,}005$ \\
-$r^{krok}$ & Każdy krok & $-0{,}001$ \\
+Postęp & Zmniejszenie poziomej odległości od celu o $\Delta d$ & $+0.07\Delta d$ \\
+Ustawienie & Zmiana zgodności przodu pojazdu z kierunkiem do celu & $+0.005\Delta a$ \\
+Czas & Każdy krok po fazie uspokojenia & $-0.5/\text{MaxStep}$ \\
+Krytyczny przechył & Pierwsze przekroczenie $75^\circ$ & $-1$, jednorazowo \\
+Dodatkowa kara przechyłu & Każdy krok z przechyłem co najmniej $75^\circ$ & $-0.5/\text{MaxStep}$ \\
+Sukces & Odległość $<3$ m i przechył $<75^\circ$ & $+1$ \\
+Porażka pojazdu & Pojazd spadł poniżej obszaru lub przewrócił się & $-1$ \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-Nagrodę dodatnią agent otrzymuje za dostarczenie nieuszkodzonego ładunku
-do celu oraz za postęp wzdłuż trasy. Składnik postępu ma postać różnicy
-odległości do waypointu, czyli odpowiada shapingowi potencjałowemu
-$F = \gamma\Phi(s') - \Phi(s)$ z $\Phi(s) = -d(s)$, który nie zmienia optymalnej
-polityki. Współczynnik $\beta$ dobrano tak, aby suma nagród za postęp na całej
-trasie była mniejsza od nagrody za dotarcie do celu, dzięki czemu cel pozostaje
-głównym sygnałem.
-
-Kary dotyczą ładunku (upadek, uderzenie, nadmierny przechył), kolizji, przejazdu
-na czerwonym świetle, jazdy pod prąd i bezczynności. Występuje mała kara
-za każdy krok, która zachęca do sprawnej dostawy. Jej wartość jest o rząd
-wielkości mniejsza od kar za zdarzenia istotne, aby agent nie unikał ruchu
-bardziej niż kolizji.
-
-Ograniczenia twarde, kończące epizod, to upadek ładunku i kolizja pojazdu.
-Ograniczenia miękkie, tylko obniżające zwrot, to przechył ładunku, uderzenie
-ładunku ścianką boczną oraz naruszenia przepisów. Kara za stanie w miejscu jest
-naliczana wyłącznie wtedy, gdy światło nie jest czerwone i brak przeszkody
-w bezpośrednim sąsiedztwie, aby nie penalizować poprawnego zatrzymania.
-
-Zagrożenia związane z niepożądanym zachowaniem: (i) zbyt mała kara za czerwone
-światło może uczynić jego ignorowanie opłacalnym; (ii) nadmierna kara za
-przechył może prowadzić do strategii biernej, czyli stania lub jazdy z minimalną
-prędkością, co ograniczają kara za krok i kara za bezczynność; (iii) składnik
-postępu może zachęcać do jazdy kółkami przy waypoincie, co ogranicza się przez
-naliczanie go tylko za zmniejszenie odległości do kolejnego, jeszcze
-nieosiągniętego punktu. Poprawność funkcji nagrody zostanie zweryfikowana
-poprzez obserwację zachowania agenta, a nie tylko wykresu nagrody.
+Nagroda ustawienia pojazdu jest naliczana tylko, gdy pojazd pozostaje dalej niż
+3 m od celu. Krytyczny przechył nie kończy epizodu; jedynymi kończeniami terminalnymi
+są sukces, spadnięcie lub przewrócenie pojazdu oraz limit 2000 kroków.
+W kodzie nie są implementowane osobne kary za kolizję z przeszkodą, światło,
+jazdę pod prąd, opuszczenie drogi ani bezczynność. Obserwowany problem stania
+w miejscu i kręcenia kołami powinien być oceniany w eksperymentach jako niepożądane
+zachowanie, a nie jako już rozwiązany problem.
 
 \subsection{Warunki zakończenia epizodu}
 
 Epizod kończy się w jednej z poniższych sytuacji:
 \begin{itemize}
-    \item \textbf{sukces:} pojazd dociera do punktu docelowego z ładunkiem
-    pozostającym na pace,
-    \item \textbf{upadek ładunku:} ładunek opuszcza przestrzeń paki lub jego oś
-    odchyla się od pionu o więcej niż ustalony kąt krytyczny,
-    \item \textbf{kolizja:} pojazd uderza w przeszkodę nieruchomą lub ruchomą,
-    \item \textbf{wyjazd poza drogę:} pojazd opuszcza obszar jezdni,
-    \item \textbf{limit kroków:} przekroczono maksymalną liczbę kroków epizodu
-    (przerwanie epizodu bez sukcesu, które obejmuje także zbyt długie stanie
-    w miejscu).
+    \item \textbf{sukces:} pozioma odległość pojazdu od celu jest mniejsza niż 3 m,
+    a przechył cylindra jest niższy niż $75^\circ$;
+    \item \textbf{porażka pojazdu:} lokalna współrzędna Y pojazdu względem TrainingArea
+    jest niższa niż $-1$ m albo iloczyn skalarny wektora góry pojazdu i pionu świata
+    jest niższy od $0.3$, co oznacza przewrócenie;
+    \item \textbf{limit kroków:} epizod osiągnie ustawiony limit 2000 kroków.
 \end{itemize}
 
-Przejazd na czerwonym świetle, uderzenie ładunku ścianką boczną i przechył
-ładunku nie kończą epizodu, a jedynie obniżają zwrot (ograniczenia miękkie).
-Wszystkie warunki terminalne są zgodne z funkcją nagrody opisaną w poprzednim
-podrozdziale. Po zakończeniu epizodu środowisko jest resetowane: pojazd
-i ładunek wracają do pozycji startowej, a przeszkody ruchome i sygnalizacja
-do stanu początkowego.
+Próg krytycznego przechyłu nie kończy epizodu, ale w takim stanie skrypt dolicza
+jednorazową karę $-1$ i powtarza karę czasową. Kolizja z przeszkodą nie jest
+osobnym terminalem, ponieważ aktualny kod nie obsługuje takiego zdarzenia.
+Po zakończeniu epizodu pojazd wraca do pozycji startowej, a cylinder —
+gdy referencje są przypisane — do CargoStartPoint.
 
 \subsection{Założenia i ograniczenia środowiska}
 
-W projekcie przyjęto następujące uproszczenia:
+W aktualnym Etapie 2 przyjęto następujące uproszczenia:
 \begin{itemize}
-    \item model ciężarówki jest uproszczony (brak realistycznego zawieszenia,
-    skrzyni biegów i układu hamulcowego), a jego parametry dobrano tak, aby
-    zachowanie było poprawne jakościowo, a nie dokładnie odwzorowywało pojazd
-    rzeczywisty,
-    \item ładunek jest reprezentowany przez pojedynczy cylinder z komponentem
-    \textit{Rigidbody}; nie modelujemy materiału, pękania ani zamocowania
-    ładunku, a uszkodzenie jest definiowane geometrycznie (upadek, uderzenie
-    ścianką boczną, nadmierny przechył),
-    \item ruchome przeszkody poruszają się według sztywnych reguł (\textit{NavMesh})
-    i nie są uczone; nie uwzględniamy pieszych, rowerzystów ani zachowań
-    nieprzewidywalnych,
-    \item sygnalizacja świetlna działa według ustalonego cyklu, a przepisy ruchu
-    ograniczono do zatrzymywania się na czerwonym świetle i jazdy właściwą stroną,
-    \item mapa jest uproszczoną siatką dróg z budynkami w postaci brył
-    geometrycznych; nie występują zmienne warunki zewnętrzne (nawierzchnia,
-    pogoda, pora dnia),
-    \item trasa globalna jest nadawana przez planer (waypointy), a agent uczy się
-    wyłącznie sterowania lokalnego,
-    \item obserwacja agenta jest częściowa, co ogranicza jego możliwości
-    w sytuacjach z ograniczoną widocznością.
+    \item środowisko nie zawiera potwierdzonych dróg, ruchu ulicznego, świateł,
+    ruchomych pojazdów ani aktywnego systemu kolizji z przeszkodami;
+    \item ładunek jest reprezentowany przez jeden cylinder z komponentem
+    \textit{Rigidbody}, bez osobnego modelu materiału, uszkodzeń ani zamocowania;
+    \item obserwacja zawiera 16 składowych dotyczących celu, ruchu pojazdu i ładunku;
+    nie obejmuje raycastów, waypointów, świateł ani otoczenia poza wskazanym wektorem celu;
+    \item cel jest losowany losowo na obszarze TrainingArea, a cylinder jest resetowany
+    do CargoStartPoint; nie istnieje zaprojektowana trasa globalna;
+    \item epizod jest limitowany do 2000 kroków, a krytyczny przechył ładunku jest
+    kontrolowany nagrodą, ale nie kończy epizodu;
+    \item agent uczący się nie ma obecnie porównania z agentem bazowym; znane jest
+    niepożądane zachowanie polegające na stanie pojazdu i kręceniu kołami.
 \end{itemize}
 
-Wyniki uzyskane w symulacji nie są bezpośrednio przenoszone na pojazd rzeczywisty.
-Celem projektu jest analiza procesu uczenia i kompromisów w funkcji nagrody,
-a nie budowa gotowego systemu transportowego.
+Wyniki symulacyjne nie są bezpośrednio przenoszone na pojazd rzeczywisty.
+Celem Etapu 2 jest ocena podstawowego sterowania do celu z jednoczesną ochroną ładunku.
 
 \section{Implementacja}
 
 \subsection{Struktura repozytorium}
 
-Należy krótko opisać strukturę repozytorium i najważniejsze pliki projektu.
+Najważniejsze elementy repozytorium to:
 
 \begin{verbatim}
-repozytorium/
-|-- src/
-|-- experiments/
-|-- report/
-|-- results/
-`-- README.md
+SafeCargo-RL/
+|-- Assets/Assets/Project/
+|   |-- Scenes/Etap_2.unity
+|   |-- Scripts/CarAgent.cs
+|   |-- Prefabs/Cylinder.prefab
+|   `-- Ai-models/
+|-- Assets/report/szablon_raportu.tex
+|-- config_v3.yaml
+|-- train.bat
+`-- results/
+    |-- Etap1/
+    |-- Etap2_Cargo/
+    |-- Etap2_Cargo_v2/
+    `-- Etap2_Cargo_v3/
 \end{verbatim}
+
+Główną implementację agenta zawiera \texttt{Assets/Assets/Project/Scripts/CarAgent.cs}.
+Scena Etapu 2 znajduje się w \texttt{Assets/Assets/Project/Scenes/Etap\_2.unity},
+a parametry PPO i limit kroku treningowego są zapisane w \texttt{config\_v3.yaml}.
+Plik \texttt{train.bat} uruchamia ten zestaw konfiguracji,
+a katalog \texttt{results} zawiera modelowe wyniki i logi wykonanych wcześniej runów.
 
 \subsection{Środowisko}
 
-Należy opisać sposób implementacji środowiska, w szczególności funkcje inicjalizacji epizodu oraz wykonania kroku środowiska.
+Środowisko jest implementowane głównie w klasie \texttt{CarAgent}, dziedziczącej po
+\texttt{Agent}. Metoda \texttt{Initialize} zapisuje pozycję i rotację pojazdu względem
+TrainingArea, przełącza sterowanie pojazdu na tryb zewnętrzny i sprawdza kompletność
+referencji ładunku oraz poprawność parametrów.
+
+Na początku epizodu \texttt{OnEpisodeBegin} resetuje stan pojazdu, przywraca jego
+pozycję i rotację, a następnie umieszcza cylinder w CargoStartPoint i zeruje jego
+prędkości liniową i kątową. Pozycja ładunku jest uspokajana przez 0.5 s, w którym
+pojazd ma acc = 0 i brake = 1.
+Cel jest losowany osobno dla osi X i Z z zakresu $[-28.5, 28.5]$; pozycja jest
+ponawiana, dopóki odległość od pozycji startowej nie przekracza 8.7 m.
+
+Metoda \texttt{CollectObservations} tworzy wektor 16 liczb opisanych wcześniej.
+Metoda \texttt{OnActionReceived} realizuje decyzję napędu i skrętu, nalicza nagrody,
+sprawdza krytyczny przechył oraz warunki sukcesu i porażki pojazdu.
 
 \subsection{Agent bazowy}
 
-Należy opisać agenta losowego, heurystycznego albo inny baseline wykorzystany do porównania z agentem uczącym się.
+W repozytorium nie ma implementacji agenta bazowego wykorzystywanego do porównania
+z agentem uczącym się, takiego jak agent losowy, sterowanie heurystyczne o ustalonych
+regułach lub klasyczny regulator. W klasie \texttt{CarAgent} istnieje metoda
+\texttt{Heuristic}, która mapuje klawisze W/S/A/D i strzałki na tę samą dyskretną
+przestrzeń akcji, ale nie uruchamia automatycznej polityki i nie został dla niej
+zebrany zestaw wyników.
+
+Jest to zapożyczona implementacja z labortroium "Sztucznej Inteligencji w grach wideo" prowadznego przez dr. inż. Pawła Stawarza.
 
 \subsection{Agent uczący się}
 
-Należy opisać zastosowany algorytm RL lub DRL, jego parametry oraz sposób implementacji. W przypadku Q-tab należy opisać reprezentację tablicy wartości. W przypadku DRL należy opisać wejścia modelu, wyjścia modelu, architekturę oraz sposób uczenia.
+Agent uczący się jest trenowany algorytmem PPO pod nazwą zachowania
+\texttt{Truck\_Chase\_Target}. Unity przekazuje wektor 16 obserwacji i oczekuje
+od polityki dwóch dyskretnych gałęzi po trzy wartości. Zapisano sieć z dwoma
+warstwami ukrytymi po 128 jednostek, bez normalizacji wejścia \texttt{normalize: false}.
+Nagroda jest sygnałem eksternalnym o sile 1 i gamma 0.99.
+
+Konfiguracja \texttt{config\_v3.yaml} określa batch size 128, buffer size 2048,
+learning rate $3\cdot10^{-4}$ ze liniowym harmonogramem, beta 0.005, epsilon 0.2,
+lambda 0.95, 3 epoki oraz time horizon 64. Konfiguracyjny limit treningu wynosi
+200000 kroków, natomiast osiągnięcie tego limitu przez konkretny run należy
+potwierdzić logami. Podsumowanie metryk jest zapisane co 10000 kroków.
+
+Trening jest uruchamiany przez \texttt{train.bat} z konfiguracją
+\texttt{config\_v3.yaml} i run-id \texttt{Etap2\_Cargo\_v3}.
 
 \section{Plan eksperymentów}
 
-Należy opisać eksperymenty zaplanowane w celu oceny działania agenta.
+Na tym etapie raport rozróżnia wykonane runy treningowe, planowane testy i metryki,
+których jeszcze nie zebrano.
+
+\subsection{Istniejące runy}
+
+Run \texttt{Etap2\_Cargo\_v2} został uruchomiony ponownie z checkpointu 70037.
+Training status potwierdza późniejszy checkpoint 180659 i nie potwierdza osiągnięcia
+limitów 200000 kroków konfiguracji. Stan v2 dostarcza wyeksportowane modele ONNX,
+ale nie zastępuje pomiaru skuteczności na wielu epizodach w Unity.
+
+Run \texttt{Etap2\_Cargo\_v3} ma pliki modelu i checkpoint, natomiast nie osiągał zadowalających rezultatów i wymaga przeprojektowania funkcji nagrody.
+
+\subsection{Planowane eksperymenty}
 
 \begin{center}
-\begin{tabular}{p{0.24\textwidth}p{0.30\textwidth}p{0.30\textwidth}}
+\begin{tabular}{p{0.22\textwidth}p{0.30\textwidth}p{0.38\textwidth}}
 \toprule
-Eksperyment & Co jest zmieniane? & Co jest mierzone? \\
+Eksperyment & Warunek testowy & Zbierane metryki \\
 \midrule
-E1 & Do uzupełnienia & Do uzupełnienia \\
-E2 & Do uzupełnienia & Do uzupełnienia \\
-E3 & Do uzupełnienia & Do uzupełnienia \\
+E1: ocena modelu & Najnowszy potwierdzony checkpoint v2 uruchomiony w inferencji & Odsetek sukcesów, średnia i odchylenie długości epizodu, odsetek przechyłu $>=75^\circ$, porażki pojazdu \\
+E2: obserwacja stania & Ten sam model testowany przez wielokrotne epizody losowe & Częstotliwość epizodów ze stopem i kręceniem kołami, czas bez postępu, średnia prędkość \\
+E3: test wariantu nagrody & Dopiero po wyznaczeniu baseline; jedna zmiana na raz & Te same metryki co E1--E2 oraz zmiana średniego zwrotu \\
 \bottomrule
 \end{tabular}
 \end{center}
 
-W tej sekcji należy wskazać:
-\begin{itemize}
-    \item liczbę epizodów uczenia,
-    \item liczbę powtórzeń eksperymentu albo uzasadnienie braku powtórzeń,
-    \item parametry uczenia,
-    \item metryki oceny,
-    \item warianty środowiska, map lub funkcji nagrody,
-    \item sposób porównania z agentem bazowym.
-\end{itemize}
+Liczba epizodów i powtórzeń eksperymentów nie została jeszcze ustalona.
+Konieczne jest dodanie odtwarzalnej procedury testowej i zaplanowanie minimalnej
+liczności powtórzeń przed interpretacją wyników.
+
+\subsection{Metryki do zebrania}
+
+Do oceny należy zebrać: odsetek udanych epizodów, średni i medianowy zwrot,
+średnią i medianową długość epizodu, odsetek przechyłu krytycznego, odsetek
+spadnięcia lub przewrócenia pojazdu oraz częstotliwość epizodów bez postępu.
+Wyniki powinny być prezentowane jako średnia i zmienność z wielu epizodów,
+a nie jako pojedyncza obserwacja.
 
 \section{Wyniki}
 

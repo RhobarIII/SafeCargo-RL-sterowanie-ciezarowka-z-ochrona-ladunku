@@ -36,12 +36,14 @@ public class CarAgent : Agent
     [SerializeField] private float progressReward = 0.01f;  // za każdy metr zbliżenia
     [SerializeField] private float goalReward = 1f;
     [SerializeField] private float failPenalty = -1f;
+    [SerializeField] private float alignmentRewardScale = 0.005f;
 
     private Rigidbody rb;
     private Transform body;
     private Vector3 startLocalPos;
     private Quaternion startLocalRot;
     private float previousDistance;
+    private float previousTargetAlignment;
     private float cargoSettlingUntil;
     private bool cargoObservationsEnabled;
     private float nextCargoLogTime;
@@ -52,6 +54,13 @@ public class CarAgent : Agent
         rb = car.vehicleRB;
         body = rb.transform;
         car.externalControl = true; // klawiatura wyłączona, steruje agent
+
+        if (alignmentRewardScale < 0f)
+        {
+            Debug.LogError("Skala nagrody za ustawienie do celu nie może być ujemna.", this);
+            enabled = false;
+            return;
+        }
 
         bool anyCargoReferenceAssigned =
             cargoRb != null || cargoStartPoint != null || bedFrame != null;
@@ -134,6 +143,7 @@ public class CarAgent : Agent
         target.position = trainingArea.TransformPoint(localTarget);
 
         previousDistance = DistanceToTarget();
+        previousTargetAlignment = CalculateTargetAlignment();
     }
 
     public override void CollectObservations(VectorSensor sensor)
@@ -219,6 +229,12 @@ public class CarAgent : Agent
         // Nagroda za postęp i mała kara za czas
         float distance = DistanceToTarget();
         AddReward(progressReward * (previousDistance - distance));
+        float targetAlignment = CalculateTargetAlignment();
+        if (distance > goalRadius)
+        {
+            AddReward(alignmentRewardScale * (targetAlignment - previousTargetAlignment));
+        }
+        previousTargetAlignment = targetAlignment;
         previousDistance = distance;
         if (MaxStep > 0) AddReward(-0.5f / MaxStep);
 
@@ -279,5 +295,16 @@ public class CarAgent : Agent
         Vector3 d = target.position - body.position;
         d.y = 0f;
         return d.magnitude; // odległość w poziomie
+    }
+
+    private float CalculateTargetAlignment()
+    {
+        Vector3 directionToTarget = target.position - body.position;
+        directionToTarget.y = 0f;
+
+        Vector3 vehicleForward = body.forward;
+        vehicleForward.y = 0f;
+
+        return Vector3.Dot(vehicleForward.normalized, directionToTarget.normalized);
     }
 }
