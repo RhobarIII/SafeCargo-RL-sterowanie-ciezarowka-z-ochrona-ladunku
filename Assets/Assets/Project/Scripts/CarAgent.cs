@@ -21,6 +21,10 @@ public class CarAgent : Agent
     [SerializeField] private Vector3 cargoPositionObservationScale = Vector3.one;
     [SerializeField] private float cargoVelocityObservationScale = 10f;
     [SerializeField] private float cargoAngularSpeedObservationScale = 5f;
+    [SerializeField] private bool logCargoState;
+    [SerializeField] private float cargoLogInterval = 1f;
+    [SerializeField] private float severeCargoTiltDegrees = 75f;
+    [SerializeField] private float cargoTipPenalty = -1f;
 
     [Header("Środowisko")]
     [SerializeField] private float areaSize = 70f;          // do normalizacji obserwacji
@@ -40,6 +44,8 @@ public class CarAgent : Agent
     private float previousDistance;
     private float cargoSettlingUntil;
     private bool cargoObservationsEnabled;
+    private float nextCargoLogTime;
+    private bool cargoTipPenaltyApplied;
 
     public override void Initialize()
     {
@@ -66,9 +72,21 @@ public class CarAgent : Agent
              cargoPositionObservationScale.y <= 0f ||
              cargoPositionObservationScale.z <= 0f ||
              cargoVelocityObservationScale <= 0f ||
-             cargoAngularSpeedObservationScale <= 0f))
+             cargoAngularSpeedObservationScale <= 0f ||
+             severeCargoTiltDegrees <= 0f ||
+             severeCargoTiltDegrees >= 180f ||
+             cargoTipPenalty >= 0f))
         {
-            Debug.LogError("Skale obserwacji ładunku muszą być większe od zera.", this);
+            Debug.LogError(
+                "Skale obserwacji muszą być dodatnie, próg przechyłu w zakresie (0, 180), a kara ujemna.",
+                this);
+            enabled = false;
+            return;
+        }
+
+        if (logCargoState && cargoLogInterval <= 0f)
+        {
+            Debug.LogError("Interwał logowania ładunku musi być większy od zera.", this);
             enabled = false;
             return;
         }
@@ -80,6 +98,8 @@ public class CarAgent : Agent
 
     public override void OnEpisodeBegin()
     {
+        cargoTipPenaltyApplied = false;
+
         // 1. Reset auta do pozycji startowej
         car.ResetState();
         body.SetPositionAndRotation(trainingArea.TransformPoint(startLocalPos),
@@ -141,6 +161,18 @@ public class CarAgent : Agent
             Vector3 relativeAngularVelocity =
                 bedFrame.InverseTransformDirection(cargoRb.angularVelocity - rb.angularVelocity);
 
+            if (logCargoState && Time.time >= nextCargoLogTime)
+            {
+                float tiltDegrees = Vector3.Angle(cargoUpInBed, Vector3.up);
+                Debug.Log(
+                    "Cargo local position: " + cargoLocalPosition.ToString("F2") + " m; " +
+                    "relative velocity: " + cargoLocalVelocity.ToString("F2") + " m/s; " +
+                    "tilt: " + tiltDegrees.ToString("F1") + " deg; " +
+                    "relative angular velocity: " + relativeAngularVelocity.ToString("F2") + " rad/s",
+                    this);
+                nextCargoLogTime = Time.time + cargoLogInterval;
+            }
+
             sensor.AddObservation(Mathf.Clamp(
                 cargoLocalPosition.x / cargoPositionObservationScale.x, -1f, 1f));
             sensor.AddObservation(Mathf.Clamp(
@@ -190,8 +222,25 @@ public class CarAgent : Agent
         previousDistance = distance;
         if (MaxStep > 0) AddReward(-0.5f / MaxStep);
 
-        // Dojazd do celu
-        if (distance < goalRadius)
+        float cargoTiltDegrees = 0f;
+        if (cargoObservationsEnabled)
+        {
+            cargoTiltDegrees = Vector3.Angle(cargoRb.transform.up, bedFrame.up);
+            if (cargoTiltDegrees >= severeCargoTiltDegrees)
+            {
+                if (MaxStep > 0) AddReward(-0.5f / MaxStep);
+
+                if (!cargoTipPenaltyApplied)
+                {
+                    AddReward(cargoTipPenalty);
+                    cargoTipPenaltyApplied = true;
+                }
+            }
+        }
+
+        // Dojazd jest sukcesem tylko wtedy, gdy cylinder nie jest w stanie krytycznego przechyłu.
+        if (distance < goalRadius &&
+            (!cargoObservationsEnabled || cargoTiltDegrees < severeCargoTiltDegrees))
         {
             AddReward(goalReward);
             EndEpisode();

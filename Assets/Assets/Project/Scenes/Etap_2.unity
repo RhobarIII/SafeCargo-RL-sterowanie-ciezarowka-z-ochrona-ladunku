@@ -132,6 +132,10 @@ PrefabInstance:
       value: 
       objectReference: {fileID: 2100000, guid: eff92a1004edfda4fa04a3dc2ca1ce27, type: 2}
     - target: {fileID: 1070738241080354821, guid: 5046a8c35ddc154478e6a3834c462886, type: 3}
+      propertyPath: m_Mass
+      value: 1.96
+      objectReference: {fileID: 0}
+    - target: {fileID: 1070738241080354821, guid: 5046a8c35ddc154478e6a3834c462886, type: 3}
       propertyPath: m_CollisionDetection
       value: 2
       objectReference: {fileID: 0}
@@ -461,35 +465,35 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalPosition.x
-      value: -0.000000013581774
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalPosition.y
-      value: -3.2527952
+      value: -2.133529
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalPosition.z
-      value: 8.501059
+      value: 4.768585
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalRotation.w
-      value: 0.9987518
+      value: 0.99325734
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalRotation.x
-      value: 0.049948648
+      value: 0.1159306
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalRotation.y
-      value: 0.0000000011684351
+      value: -0.0000000041955643
       objectReference: {fileID: 0}
     - target: {fileID: 1339649633832005654, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: m_LocalRotation.z
-      value: -5.843469e-11
+      value: 4.896962e-10
       objectReference: {fileID: 0}
     - target: {fileID: 1833533765312951211, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: field of view
-      value: 75
+      value: 60.000004
       objectReference: {fileID: 0}
     - target: {fileID: 1833533765312951211, guid: 9c8b1a896405b584e99933fce51d5688, type: 3}
       propertyPath: near clip plane
@@ -614,17 +618,21 @@ MonoBehaviour:
   agentParameters:
     maxStep: 0
   hasUpgradedFromAgentParameters: 1
-  MaxStep: 1200
+  MaxStep: 2000
   car: {fileID: 425144723}
   target: {fileID: 604943633}
   trainingArea: {fileID: 346556186}
   cargoRb: {fileID: 1856878996}
   cargoStartPoint: {fileID: 1441020374}
-  bedFrame: {fileID: 0}
+  bedFrame: {fileID: 1164039000}
   cargoSettleTime: 0.5
   cargoPositionObservationScale: {x: 1, y: 1, z: 1}
   cargoVelocityObservationScale: 10
   cargoAngularSpeedObservationScale: 5
+  logCargoState: 0
+  cargoLogInterval: 1
+  severeCargoTiltDegrees: 75
+  cargoTipPenalty: -1
   areaSize: 70
   spawnRange: 28.5
   minTargetDistance: 8.7
@@ -649,8 +657,8 @@ MonoBehaviour:
     NumStackedVectorObservations: 1
     m_ActionSpec:
       m_NumContinuousActions: 0
-      BranchSizes: 0300000004000000i
-    VectorActionSize: 0300000004000000i
+      BranchSizes: 0300000003000000i
+    VectorActionSize: 0300000003000000i
     VectorActionDescriptions: []
     VectorActionSpaceType: 0
     hasUpgradedBrainParametersWithActionSpec: 1
